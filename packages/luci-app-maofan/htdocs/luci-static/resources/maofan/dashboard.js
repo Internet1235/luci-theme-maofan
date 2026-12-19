@@ -2339,7 +2339,6 @@ function mount(root, api) {
 		var urls = api.urls || {};
 		var wifiCard = el('section', 'mf-card mf-wifi-card');
 		var wifiManageLink = el('a', 'mf-card-link', '管理 ›');
-		wifiManageLink.href = urls.wireless || '/cgi-bin/luci/admin/network/wireless';
 		var wifiCardHead = cardHeader('wifi', '无线网络', 'mf-down', wifiManageLink);
 		var wifiListEl = el('div', 'mf-wifi-list');
 		add(wifiCard, [wifiCardHead, wifiListEl]);
@@ -2478,6 +2477,11 @@ function mount(root, api) {
 			tempGrid: tempGrid,
 			featuresWrap: featuresWrap,
 			wifiCard: wifiCard,
+			updateWifiManageLink: function(mode) {
+				wifiManageLink.href = mode === 'mtwifi'
+					? (urls.mtwifi || '/cgi-bin/luci/admin/network/wifi')
+					: (urls.wireless || '/cgi-bin/luci/admin/network/wireless');
+			},
 			wifiListEl: wifiListEl,
 			quickCard: quickCard
 		};
@@ -3367,6 +3371,7 @@ function mount(root, api) {
 		);
 		ui.featuresWrap.style.display = '';
 
+		ui.updateWifiManageLink(s.wifi_query_mode);
 		updateRadios(s.radios);
 	}
 

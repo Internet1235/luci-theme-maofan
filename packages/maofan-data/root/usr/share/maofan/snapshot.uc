@@ -1414,6 +1414,7 @@ let response = {
 		count: num('/proc/sys/net/netfilter/nf_conntrack_count'),
 		max: num('/proc/sys/net/netfilter/nf_conntrack_max')
 	},
+	wifi_query_mode: wifi_res.mode,
 	radios,
 	clients: client_list,
 	offline_clients: offline_list,

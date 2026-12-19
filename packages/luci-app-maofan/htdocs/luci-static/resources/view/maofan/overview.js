@@ -175,7 +175,8 @@ return view.extend({
 			dhcpUrl: resolveMenuUrl(menuTree, ['admin/network/dhcp'], 'admin/network/dhcp'),
 			deviceGatewayUrl: resolveMenuUrl(menuTree, ['admin/network/device-gateway'], 'admin/network/device-gateway'),
 			urls: {
-				wireless: resolveMenuUrl(menuTree, ['admin/network/wireless'], 'admin/network/wireless'),
+				mtwifi: resolveMenuUrl(menuTree, [], 'admin/network/wifi'),
+				wireless: resolveMenuUrl(menuTree, [], 'admin/network/wireless'),
 				network: resolveMenuUrl(menuTree, ['admin/network/network'], 'admin/network/network'),
 				firewall: resolveMenuUrl(menuTree, ['admin/network/firewall'], 'admin/network/firewall'),
 				syslog: resolveMenuUrl(menuTree, ['admin/status/logs/syslog', 'admin/status/logs', 'admin/status/syslog'], 'admin/status/syslog'),
