@@ -145,7 +145,7 @@ config main 'main'
 	option stun_host 'stun6.gou.fan'                            # STUN 检测服务器
 	option stun_port '3478'
 	option wan 'auto'                                           # 上联接口：auto（自动识别单/多 WAN，旁路由无 WAN 时自动回退到 lan）、单接口名或逗号列表如 'wan1,wan2'
-	option wifi_query 'auto'                                    # 无线信息查询方式：auto（遇到 Wi-Fi 7 mld-* 自动切 CLI） / ubus / cli
+  option wifi_query 'auto'                                    # 无线信息查询方式：auto / ubus / cli / mtwifi
 	option collector '1'                                        # 启用后台内存采集器
 	option auto_nat '1'                                         # 启动/断线重连/换 IP/每 12 小时自动测 NAT
 	option interval '3'                                         # 采样间隔（秒）
@@ -162,6 +162,9 @@ config main 'main'
 
 ## 常见问题（FAQ）
 
+- **MTWiFi 固件上 iwinfo 枚举不到无线设备？**
+  - `auto` 在枚举结果为空时尝试 MTWiFi，也可执行 `uci set maofan.main.wifi_query='mtwifi' && uci commit maofan && /etc/init.d/maofan-collector restart` 强制启用。优先读取 `iwconfig` 的实时 SSID 和频率，使用 Lua `mtkwifi` 和 `luci.jsonc` 或 `luci.json` 补充配置。频率和信道均未知时按 `ra0` 为 2.4 GHz、`rai0` 为 5 GHz 推断。
+  - 通过 `bridge fdb show` 或 `brctl showmacs` 推断接入终端。网桥记录并非驱动关联表，静默终端可能漏计，断开后可能短时保留；无法据此获取信号强度或协商速率。
 - **开启硬件流卸载（`flow_offloading_hw`）或 SFE / TurboACC 加速后，WAN 速率偏低或单设备流量异常？**
   - 这是内核硬件流卸载（如 MT7986 PPE/WED）或 SFE 快速路径绕过 `pppoe-wan` / 回写 `nf_conntrack` 计数失真导致的底层现象，并非仪表盘统计错误。如需精准实时速率与单设备流量统计，可关闭硬件流卸载（仅保留软件卸载或关闭加速）并安装 `nlbwmon`。
 - **GL.iNet 等 Wi-Fi 7 MLO 设备上出现 LuCI 频繁掉线？**

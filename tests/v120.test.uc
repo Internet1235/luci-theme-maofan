@@ -1,6 +1,6 @@
 'use strict';
 import { expand_ipv6, canon_ip, compress_ipv6, format_display_ip } from '../packages/maofan-data/root/usr/share/maofan/iputil.uc';
-import { parse_cli_devices, parse_cli_info, parse_cli_assoclist } from '../packages/maofan-data/root/usr/share/maofan/wifi.uc';
+import { parse_cli_devices, parse_cli_info, parse_cli_assoclist, parse_mtwifi_info, parse_mtwifi_fdb } from '../packages/maofan-data/root/usr/share/maofan/wifi.uc';
 
 let passed = 0;
 function assert_eq(actual, expected, name) {
@@ -71,5 +71,20 @@ assert_eq(stas[0].tx.rate, 1200800, 'cli assoc tx kbit/s');
 assert_eq(stas[0].tx.he, true, 'cli assoc wifi 6 he');
 
 assert_eq(length(parse_cli_assoclist('No station connected\n')), 0, 'cli assoc empty');
+
+let mt = parse_mtwifi_info('ra0', 'ESSID:"Home" Frequency:2.437 GHz', { channel: 1 });
+assert_eq(mt.channel, 6, 'mtwifi runtime channel');
+assert_eq(mt.band, '2.4 GHz', 'mtwifi ra0');
+let high = parse_mtwifi_info('rai0', '', { ssid: 'Guest', channel: 0, auth: 'WPA2PSK' });
+assert_eq(high.band, '5 GHz', 'mtwifi rai0 auto channel');
+assert_eq(high.ssid, 'Guest', 'mtwifi profile fallback');
+assert_eq(high.encryption.wpa[0], 2, 'mtwifi WPA2');
+let learned = parse_mtwifi_fdb('02:11:22:33:44:55 dev rai0 master br-lan\n' +
+	'02:11:22:33:44:56 dev ra0 self permanent\n01:11:22:33:44:57 dev ra0 master br-lan');
+assert_eq(length(keys(learned)), 1, 'mtwifi exclude local and multicast');
+assert_eq(learned['02:11:22:33:44:55'], 'rai0', 'mtwifi bridge port');
+let legacy = parse_mtwifi_fdb('10 02:11:22:33:44:55 no 0.2\n10 02:11:22:33:44:56 yes 0.0', { '10': 'ra0' });
+assert_eq(length(keys(legacy)), 1, 'mtwifi brctl exclude local');
+assert_eq(legacy['02:11:22:33:44:55'], 'ra0', 'mtwifi brctl port');
 
 print(sprintf('Passed %d v1.2.0 iputil & wifi tests\n', passed));

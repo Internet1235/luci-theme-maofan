@@ -1,7 +1,7 @@
 'use strict';
 import * as fs from 'fs';
 
-// Wireless query helper supporting both rpcd/ubus iwinfo and standalone CLI iwinfo.
+// Wireless query helper supporting rpcd/ubus iwinfo, CLI iwinfo and MTWiFi.
 // Automatically falls back to CLI on Wi-Fi 7 MLO (mld-*) devices where older
 // rpcd-mod-iwinfo crashes with SIGSEGV (Issue #11).
 
@@ -156,8 +156,121 @@ function parse_cli_assoclist(text) {
 	return stations;
 }
 
+function parse_mtwifi_info(device, text, profile) {
+	let ssid = match(text, /ESSID:"([^\n]*)"/);
+	let freq = match(text, /Frequency[:=]\s*([0-9.]+)\s*GHz/);
+	let channel = match(text, /Channel[:= ]+([0-9]+)/);
+	let mhz = freq ? int(+freq[1] * 1000 + 0.5) : null;
+	let number = channel ? +channel[1] : (profile?.channel || null);
+	if (mhz == 2484) number = 14;
+	else if (mhz >= 2412 && mhz <= 2472) number = int((mhz - 2407) / 5);
+	else if (mhz >= 5005 && mhz < 5900) number = int((mhz - 5000) / 5);
+	let auth = uc(profile?.auth ?? '');
+	let wpa = [];
+	if (match(auth, /WPA(PSK|$)/)) push(wpa, 1);
+	if (match(auth, /WPA2/)) push(wpa, 2);
+	if (match(auth, /WPA3|SAE/)) push(wpa, 3);
+	return {
+		mode: 'Master', ssid: ssid ? ssid[1] : profile?.ssid,
+		encryption: length(wpa) ? { enabled: true, wpa } :
+			(auth == 'OPEN' && profile?.cipher == 'NONE' ? { enabled: false } : null),
+		frequency: mhz, channel: number,
+		band: (mhz ? mhz >= 5000 : (number ? number > 14 : !!match(device, /^rai/))) ? '5 GHz' : '2.4 GHz'
+	};
+}
+
+function mtwifi_profiles() {
+	let raw = run_cmd(`lua - 2>/dev/null <<'MAOFAN_LUA'
+local wifi = require('mtkwifi')
+local ok, codec = pcall(require, 'luci.jsonc')
+if not ok then codec = require('luci.json') end
+local profiles = {}
+for _, dev in ipairs(wifi.get_all_devs() or {}) do
+    local loaded, cfg = pcall(wifi.load_profile, dev.profile)
+    if loaded and cfg then
+        for _, vif in ipairs(dev.vifs or {}) do
+            local idx = tonumber(vif.vifidx)
+            if idx and vif.vifname then
+                local function token(value)
+                    local pos = 0
+                    for item in (tostring(value or '') .. ';'):gmatch('(.-);') do
+                        pos = pos + 1
+                        if pos == idx then return item end
+                    end
+                end
+                profiles[vif.vifname] = {ssid=cfg['SSID' .. idx], channel=tonumber(cfg.Channel),
+                    auth=token(cfg.AuthMode), cipher=token(cfg.EncrypType)}
+            end
+        end
+    end
+end
+io.write(codec.stringify(profiles))
+MAOFAN_LUA`);
+	try { return json(raw); } catch (err) { return {}; }
+}
+
+function parse_mtwifi_fdb(text, ports) {
+	let stations = {};
+	for (let line in split(text, '\n')) {
+		let row = match(trim(line), /^(\S+)\s+dev\s+(rai?\d+)(\s|$)/);
+		let legacy = ports ? match(trim(line), /^(\d+)\s+(\S+)\s+no\s+/) : null;
+		let device = legacy ? ports[legacy[1]] : row?.[2];
+		if (!device || match(line, /\s(self|permanent|static|local|stale)(\s|$)/))
+			continue;
+		let mac = lc(legacy ? legacy[2] : row[1]);
+		if (match(mac, /^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$/) && mac != '00:00:00:00:00:00')
+			stations[mac] = device;
+	}
+	return stations;
+}
+
+function mtwifi_stations(devices) {
+	let text = run_cmd('bridge fdb show 2>/dev/null');
+	if (length(text)) return parse_mtwifi_fdb(text);
+	let bridges = {};
+	for (let device in devices) {
+		let path = '/sys/class/net/' + device;
+		let master = match(fs.readlink(path + '/master') ?? '', /\/([A-Za-z0-9_.-]+)$/);
+		let port = int(trim(fs.readfile(path + '/brport/port_no') ?? '0'), 0);
+		if (!master || !(port > 0)) continue;
+		if (!bridges[master[1]]) bridges[master[1]] = {};
+		bridges[master[1]][port] = device;
+	}
+	let stations = {};
+	for (let name in keys(bridges)) {
+		let table = run_cmd('brctl showmacs ' + name + ' 2>/dev/null');
+		let entries = parse_mtwifi_fdb(table, bridges[name]);
+		for (let mac in keys(entries)) stations[mac] = entries[mac];
+	}
+	return stations;
+}
+
+function query_mtwifi() {
+	let devices = [];
+	for (let path in (fs.glob('/sys/class/net/ra*') ?? [])) {
+		let name = match(path, /\/(rai?\d+)$/);
+		if (name && trim(fs.readfile(path + '/operstate') ?? '') != 'down')
+			push(devices, name[1]);
+	}
+	let list = [];
+	if (!length(devices)) return { mode: 'mtwifi', list };
+	let profiles = mtwifi_profiles();
+	let stations = mtwifi_stations(devices);
+	for (let device in devices) {
+		let text = run_cmd('iwconfig ' + device + ' 2>/dev/null');
+		let info = parse_mtwifi_info(device, text, profiles?.[device]);
+		let assoc = [];
+		for (let mac in keys(stations)) {
+			if (stations[mac] == device) push(assoc, { mac, source: 'fdb' });
+		}
+		if (info.ssid || length(assoc)) push(list, { device, info, assoc });
+	}
+	return { mode: 'mtwifi', list };
+}
+
 function query_wireless(call_fn, cfg_mode) {
 	let mode = lc(trim('' + (cfg_mode ?? 'auto')));
+	if (mode == 'mtwifi') return query_mtwifi();
 	if (mode != 'cli' && mode != 'ubus')
 		mode = 'auto';
 
@@ -196,7 +309,11 @@ function query_wireless(call_fn, cfg_mode) {
 		}
 		push(out, { device: dev, info, assoc });
 	}
+	if (mode == 'auto' && !length(out)) {
+		let fallback = query_mtwifi();
+		if (length(fallback.list)) return fallback;
+	}
 	return { mode: use_cli ? 'cli' : 'ubus', list: out };
 }
 
-export { has_mld_interfaces, parse_cli_devices, parse_cli_info, parse_cli_assoclist, query_wireless };
+export { has_mld_interfaces, parse_cli_devices, parse_cli_info, parse_cli_assoclist, parse_mtwifi_info, parse_mtwifi_fdb, query_wireless };

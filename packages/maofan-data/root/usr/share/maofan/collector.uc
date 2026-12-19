@@ -448,7 +448,7 @@ function poll_known_clients(now_ts) {
 	let wifi_res = query_wireless(ubus_call, wifi_query_mode);
 	for (let entry in (wifi_res.list ?? [])) {
 		let rinfo = entry.info ?? {};
-		let band = (rinfo.frequency ?? 0) >= 5000 ? '5 GHz' : '2.4 GHz';
+		let band = rinfo.band ?? ((rinfo.frequency ?? 0) >= 5000 ? '5 GHz' : '2.4 GHz');
 		for (let st in (entry.assoc ?? [])) {
 			if (st.mac)
 				wifi_band[lc(st.mac)] = band;

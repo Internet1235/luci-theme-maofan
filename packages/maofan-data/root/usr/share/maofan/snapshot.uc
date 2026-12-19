@@ -366,7 +366,7 @@ for (let entry in (wifi_res.list ?? [])) {
 	let rinfo = entry.info ?? {};
 	let assoc = entry.assoc ?? [];
 	let freq = rinfo.frequency ?? 0;
-	let band = freq >= 5900 ? '6 GHz' : (freq >= 5000 ? '5 GHz' : '2.4 GHz');
+	let band = rinfo.band ?? (freq >= 5900 ? '6 GHz' : (freq >= 5000 ? '5 GHz' : '2.4 GHz'));
 	let ssid_l = lc(rinfo.ssid ?? '');
 	let dev_l = lc(radio ?? '');
 	let is_bh = match(ssid_l, /^(bh[-_]|backhaul)/) != null || match(dev_l, /(^|[-_])(bh|backhaul|mesh)/) != null;
