@@ -6,7 +6,7 @@
 set -eu
 
 REPO="huladabang/luci-theme-maofan"
-DEFAULT_VER="1.3.1"
+DEFAULT_VER="1.3.2"
 DEFAULT_REL="r1"
 META_URL="https://mao.fan/openwrt/theme/latest.json"
 API_URL="https://api.github.com/repos/${REPO}/releases/latest"
@@ -36,7 +36,7 @@ MaoFan（猫点饭）OpenWrt 主题与仪表盘一键安装脚本
 
 选项:
   --version <版本>   安装指定版本（例如 1.1.0，默认自动检测最新版）
-  --mirror <前缀>    指定 GitHub 下载镜像前缀（例如 https://ghfast.top/）
+  --mirror <前缀>    指定自定义 GitHub 下载镜像前缀（默认优先走 mao.fan 官方 CDN）
   --no-enable        仅安装/升级，不自动切换当前 LuCI 主题
   --uninstall        卸载 MaoFan 三件套并恢复默认主题（不改动网络配置）
   -h, --help         显示帮助信息
@@ -252,7 +252,6 @@ channel_url() {
 			printf '%s/%s/%s' "$m_prefix" "$BASE_URL" "$fname"
 			;;
 		maofan)  printf '%s/%s' "$CDN_BASE" "$fname" ;;
-		ghfast)  printf 'https://ghfast.top/%s/%s' "$BASE_URL" "$fname" ;;
 		ghproxy) printf 'https://gh-proxy.com/%s/%s' "$BASE_URL" "$fname" ;;
 		direct)  printf '%s/%s' "$BASE_URL" "$fname" ;;
 		*)       return 1 ;;
@@ -263,7 +262,6 @@ channel_label() {
 	case "$1" in
 		custom)  printf '%s' "$CUSTOM_MIRROR" ;;
 		maofan)  printf 'mao.fan CDN' ;;
-		ghfast)  printf 'ghfast.top 镜像' ;;
 		ghproxy) printf 'gh-proxy.com 镜像' ;;
 		direct)  printf 'GitHub 官方直连' ;;
 		*)       printf '%s' "$1" ;;
@@ -274,9 +272,9 @@ download_asset() {
 	fname="$1"
 	dest="$TMP_DIR/$fname"
 	if [ -n "$CUSTOM_MIRROR" ]; then
-		base_order="custom maofan ghfast ghproxy direct"
+		base_order="custom maofan ghproxy direct"
 	else
-		base_order="maofan ghfast ghproxy direct"
+		base_order="maofan ghproxy direct"
 	fi
 	order="$base_order"
 	if [ -n "$PREFERRED_CHANNEL" ]; then
@@ -336,7 +334,7 @@ fi
 
 for f in "$PKG1" "$PKG2" "$PKG3"; do
 	log "正在下载 ${f}..."
-	download_asset "$f" || die "下载 ${f} 失败，请检查网络或尝试设置 MIRROR=https://ghfast.top/"
+	download_asset "$f" || die "下载 ${f} 失败，请检查网络或尝试设置自定义 MIRROR 前缀"
 done
 
 STUN_DOWNLOADED=0
